@@ -13,12 +13,19 @@ from accounts.views import (
 )
 from audit.views import EventLogViewSet
 from config.views import frontend
-from incidents.views import AckLinkView, EngineTickView, IncidentViewSet
+from incidents.views import (
+    AckLinkView,
+    EngineTickView,
+    IncidentViewSet,
+    TelegramLinkView,
+    TelegramWebhookView,
+)
 from monitoring.views import (
     DeviceViewSet,
     EscalationChainViewSet,
     FridgeViewSet,
     MeasurementView,
+    MqttIngestView,
 )
 
 router = DefaultRouter()
@@ -34,6 +41,7 @@ auth_patterns = [
     path("refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("logout/", TokenBlacklistView.as_view(), name="logout"),
     path("me/", ProfileView.as_view(), name="profile"),
+    path("telegram/", TelegramLinkView.as_view(), name="telegram_link"),
     path("password/change/", PasswordChangeView.as_view(), name="password_change"),
     path("password/reset/", PasswordResetRequestView.as_view(), name="password_reset"),
     path(
@@ -48,6 +56,8 @@ urlpatterns = [
     path("api/auth/", include(auth_patterns)),
     path("api/measurements/", MeasurementView.as_view(), name="measurements"),
     path("api/ack/<str:token>/", AckLinkView.as_view(), name="ack_link"),
+    path("api/telegram/webhook/", TelegramWebhookView.as_view(), name="telegram_webhook"),
+    path("api/mqtt/ingest/", MqttIngestView.as_view(), name="mqtt_ingest"),
     path("api/engine/tick/", EngineTickView.as_view(), name="engine_tick"),
     path("api/", include(router.urls)),
     # Everything else is a page of the React app.

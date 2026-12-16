@@ -15,6 +15,7 @@ function ProfileForm({ user }: { user: Profile }) {
     last_name: user.last_name,
     phone: user.phone,
     ntfy_topic: user.ntfy_topic,
+    telegram_username: user.telegram_username,
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -71,6 +72,23 @@ function ProfileForm({ user }: { user: Profile }) {
             />
           )}
         </Field>
+        <Field
+          className="full"
+          label="Nom d’utilisateur Telegram (appels vocaux)"
+          error={errors.telegram_username}
+          hint="Pour recevoir les appels d’alerte : envoyez d’abord /start à @CallMeBot_txtbot, puis saisissez votre @nom ici."
+        >
+          {(id, d) => (
+            <input
+              id={id}
+              className="input mono"
+              placeholder="@votre_nom"
+              value={form.telegram_username}
+              onChange={update('telegram_username')}
+              aria-describedby={d}
+            />
+          )}
+        </Field>
       </div>
       <div className="form-actions">
         <button className="btn btn-primary" disabled={busy}>
@@ -78,6 +96,67 @@ function ProfileForm({ user }: { user: Profile }) {
         </button>
       </div>
     </form>
+  )
+}
+
+function TelegramCard({ user }: { user: Profile }) {
+  const { setUser } = useAuth()
+  const notify = useToast()
+  const [url, setUrl] = useState<string | null>(null)
+
+  async function run(action: () => Promise<void>) {
+    try {
+      await action()
+    } catch (err) {
+      notify(describeError(err), 'error')
+    }
+  }
+
+  const refresh = async () => setUser(await api<Profile>('/api/auth/me/'))
+  const connect = () =>
+    run(async () => setUrl((await api<{ url: string }>('/api/auth/telegram/', { method: 'POST' })).url))
+  const disconnect = () =>
+    run(async () => {
+      await api('/api/auth/telegram/', { method: 'DELETE' })
+      setUrl(null)
+      await refresh()
+    })
+
+  return (
+    <div className="card card-pad">
+      <h2 style={{ fontSize: 18, marginBottom: 16 }}>Messages Telegram</h2>
+      <p style={{ marginBottom: 16 }}>
+        {user.telegram_linked
+          ? 'Compte connecté : les alertes arrivent avec un bouton « Je prends en charge ».'
+          : 'Recevez les alertes dans Telegram, avec un bouton « Je prends en charge ».'}
+      </p>
+      {url && !user.telegram_linked ? (
+        <p style={{ marginBottom: 16 }}>
+          <a href={url} target="_blank" rel="noreferrer">
+            Ouvrir Telegram et appuyer sur « Démarrer »
+          </a>
+          , puis actualiser.
+        </p>
+      ) : null}
+      <div className="form-actions">
+        {user.telegram_linked ? (
+          <button type="button" className="btn btn-secondary" onClick={disconnect}>
+            Déconnecter
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn btn-primary" onClick={connect}>
+              Connecter Telegram
+            </button>
+            {url ? (
+              <button type="button" className="btn btn-secondary" onClick={() => run(refresh)}>
+                Actualiser
+              </button>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -162,6 +241,7 @@ export function ProfilePage() {
       </div>
       <div className="stack" style={{ maxWidth: 760 }}>
         <ProfileForm user={user} />
+        <TelegramCard user={user} />
         <PasswordForm />
       </div>
     </>

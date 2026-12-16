@@ -42,6 +42,11 @@ class User(AbstractUser):
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.RESPONSIBLE)
     ntfy_topic = models.CharField("topic ntfy", max_length=100, blank=True)
 
+    # Set only by linking the bot (see incidents/telegram.py).
+    telegram_chat_id = models.CharField("chat Telegram", max_length=32, blank=True)
+    # Needed for voice calls (CallMeBot calls an @username).
+    telegram_username = models.CharField("nom d'utilisateur Telegram", max_length=40, blank=True)
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
 

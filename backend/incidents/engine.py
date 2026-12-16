@@ -363,6 +363,15 @@ def dispatch(notification, message):
         )
 
 
+def call_is_due(incident, now):
+    """Calls are kept for serious cases (cahier des charges §8): level 3, or level 2
+    once the excursion exceeds CALL_N2_AFTER_HOURS."""
+    if incident.current_level >= 3:
+        return True
+    long_enough = incident.total_excursion_minutes(now) > config("CALL_N2_AFTER_HOURS") * 60
+    return incident.current_level == 2 and long_enough
+
+
 def send_round(incident, now, note=""):
     """Notify every recipient of the incident's current level on all their channels."""
     incident.notification_count += 1
@@ -373,6 +382,8 @@ def send_round(incident, now, note=""):
 
     for user in recipients(incident.fridge, incident.current_level):
         for channel in channels_for(user):
+            if channel == Notification.Channel.CALL and not call_is_due(incident, now):
+                continue
             notification = Notification.objects.create(
                 incident=incident, user=user, channel=channel, level=incident.current_level
             )
@@ -389,6 +400,7 @@ def notify_end(incident, now):
         return
     alerted = (
         Notification.objects.filter(incident=incident, kind=Notification.Kind.ALERT)
+        .exclude(channel=Notification.Channel.CALL)  # nobody is called for good news
         .order_by()  # the default ordering would defeat distinct()
         .values_list("user", "channel")
         .distinct()

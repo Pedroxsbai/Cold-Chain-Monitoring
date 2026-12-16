@@ -47,6 +47,17 @@ def acknowledge(incident, user, *, via="app"):
     return incident
 
 
+def acknowledge_from_notification(notification):
+    """Acknowledge through the link or button of one notification; each works once."""
+    if notification.ack_used_at is not None:
+        raise IncidentActionError("Ce lien a déjà été utilisé.")
+    acknowledge(notification.incident, notification.user, via=notification.channel)
+    now = timezone.now()
+    notification.ack_used_at = now
+    notification.read_at = notification.read_at or now
+    notification.save(update_fields=["ack_used_at", "read_at"])
+
+
 def add_comment(incident, user, text):
     comment = IncidentComment.objects.create(incident=incident, author=user, text=text)
     log_event(EventLog.Type.INCIDENT_COMMENTED, actor=user, obj=incident, comment_id=comment.id)

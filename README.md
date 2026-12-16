@@ -195,6 +195,11 @@ Chaque notification a son propre lien signé, valable 24 h et utilisable une seu
 Ouvrir le lien est enregistré mais n'arrête pas l'escalade : seule l'action « Je prends en
 charge » le fait.
 
+## MQTT et Telegram
+
+Les nœuds peuvent envoyer leurs mesures en MQTT, et les alertes partir en message ou appel
+Telegram : voir [`docs/mqtt-et-telegram.md`](docs/mqtt-et-telegram.md).
+
 ## Simulation
 
 `scripts/simulate_node.py` se comporte comme un nœud ESP8266 (HTTP + clé) et rejoue un

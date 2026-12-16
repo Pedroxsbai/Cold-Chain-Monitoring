@@ -14,6 +14,8 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     is_admin = serializers.BooleanField(read_only=True)
 
+    telegram_linked = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
@@ -23,10 +25,15 @@ class ProfileSerializer(serializers.ModelSerializer):
             "last_name",
             "phone",
             "ntfy_topic",
+            "telegram_username",
+            "telegram_linked",
             "role",
             "is_admin",
         ]
         read_only_fields = ["email", "role"]
+
+    def get_telegram_linked(self, user):
+        return bool(user.telegram_chat_id)
 
 
 class LoginSerializer(TokenObtainPairSerializer):
@@ -85,6 +92,7 @@ class UserSerializer(serializers.ModelSerializer):
             "phone",
             "role",
             "ntfy_topic",
+            "telegram_username",
             "is_active",
             "last_login",
             "date_joined",
