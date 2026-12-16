@@ -11,13 +11,12 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-
 from audit.models import EventLog
 from audit.services import log_event
 from common.dates import filter_date_range
 from monitoring.services import fridges_for
 
-from . import ack, engine, services
+from . import ack, engine, services, telegram
 from .daily_backup import daily_backup_if_due
 from .models import Incident, Notification
 from .serializers import (
@@ -161,19 +160,44 @@ class AckLinkView(APIView):
         notification = self.get_notification(token)
         if notification is None:
             return self.invalid()
-        if notification.ack_used_at is not None:
-            return Response(
-                {"detail": "Ce lien a déjà été utilisé."}, status=status.HTTP_409_CONFLICT
-            )
         try:
-            services.acknowledge(notification.incident, notification.user, via=notification.channel)
+            services.acknowledge_from_notification(notification)
         except services.IncidentActionError as error:
             return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
-        now = timezone.now()
-        notification.ack_used_at = now
-        notification.read_at = notification.read_at or now
-        notification.save(update_fields=["ack_used_at", "read_at"])
         return Response(self.describe(notification))
+
+
+class TelegramLinkView(APIView):
+    """POST: link to open to connect one's Telegram account. DELETE: disconnect."""
+
+    def post(self, request):
+        if not settings.COLDCHAIN["TELEGRAM_BOT_USERNAME"]:
+            return Response(
+                {"detail": "Le bot Telegram n'est pas configuré sur le serveur."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"url": telegram.link_url(request.user)})
+
+    def delete(self, request):
+        telegram.unlink(request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TelegramWebhookView(APIView):
+    """Updates pushed by Telegram (/start, button clicks)."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        expected = settings.COLDCHAIN["TELEGRAM_WEBHOOK_SECRET"]
+        if not expected:
+            raise Http404
+        given = request.META.get("HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN", "")
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            return Response({"detail": "Jeton invalide."}, status=status.HTTP_403_FORBIDDEN)
+        telegram.handle_update(request.data)
+        return Response({"ok": True})
 
 
 class EngineTickView(APIView):

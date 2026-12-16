@@ -43,7 +43,8 @@ export const CHANNEL: Record<Channel, string> = {
   ntfy: 'Push (ntfy)',
   email: 'E-mail',
   sms: 'SMS',
-  call: 'Appel',
+  call: 'Appel Telegram',
+  telegram: 'Telegram',
 }
 
 export const LEVEL: Record<number, string> = {

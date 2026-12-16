@@ -9,6 +9,10 @@
 #define DHT_TYPE DHT11
 #define DHT_PIN D1  // GPIO5
 
+// ---- Transport -------------------------------------------------------------
+// 0: HTTP POST to SERVER_URL. 1: MQTT publish to MQTT_HOST (see secrets.h).
+#define USE_MQTT 0
+
 // ---- Timing ---------------------------------------------------------------
 // One measurement every 20 minutes (cahier des charges §5).
 // For a demo, set DEMO_MODE to 1: one measurement every 30 seconds.

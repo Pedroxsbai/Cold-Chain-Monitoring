@@ -10,7 +10,11 @@
  * - Invalid sensor reading (NaN): reported with sensor_ok=false, not ignored.
  * - Network / server error: SEND_RETRIES more attempts, then wait for the next cycle.
  *
- * Libraries: "DHT sensor library" + "Adafruit Unified Sensor" (Adafruit).
+ * With USE_MQTT=1 (config.h) the same JSON, plus "device_key", is published to
+ * coldchain/<DEVICE_ID>/measurements instead.
+ *
+ * Libraries: "DHT sensor library" + "Adafruit Unified Sensor" (Adafruit), and
+ * "PubSubClient" (Nick O'Leary) for MQTT.
  * Board: "NodeMCU 1.0 (ESP-12E Module)" from the esp8266 core.
  */
 
@@ -23,6 +27,10 @@
 #include "config.h"
 #include "root_ca.h"
 #include "secrets.h"
+
+#if USE_MQTT
+#include <PubSubClient.h>
+#endif
 
 DHT dht(DHT_PIN, DHT_TYPE);
 BearSSL::X509List trustAnchors(ROOT_CA);  // ISRG Root X1 + X2
@@ -115,10 +123,71 @@ String buildPayload(const Reading& r) {
   json += r.ok ? String(r.humidity, 1) : "null";
   json += ",\"sensor_ok\":";
   json += r.ok ? "true" : "false";
-  json += ",\"firmware\":\"" FIRMWARE_VERSION "\"}";
+  json += ",\"firmware\":\"" FIRMWARE_VERSION "\"";
+#if USE_MQTT
+  // MQTT has no headers: the node key travels in the message (over TLS).
+  json += ",\"device_key\":\"";
+  json += DEVICE_KEY;
+  json += "\"";
+#endif
+  json += "}";
   return json;
 }
 
+// ---- MQTT -----------------------------------------------------------------
+
+#if USE_MQTT
+// One connection per cycle: nothing to keep alive between two measurements.
+// PubSubClient publishes at QoS 0: the server cannot confirm reception. A lost or
+// rejected message shows up there as a silent (offline) node.
+bool publishOnce(const String& payload) {
+  WiFiClient plainClient;
+  BearSSL::WiFiClientSecure secureClient;
+  BearSSL::X509List mqttAnchors(MQTT_ROOT_CA);
+  PubSubClient mqtt;
+  if (MQTT_PORT == 8883) {
+#if TLS_INSECURE
+    secureClient.setInsecure();
+#else
+    secureClient.setTrustAnchors(&mqttAnchors);
+#endif
+    mqtt.setClient(secureClient);
+  } else {
+    mqtt.setClient(plainClient);
+  }
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setBufferSize(512);  // the default 256 bytes is too small for our message
+
+  if (!mqtt.connect(DEVICE_ID, MQTT_USER, MQTT_PASSWORD)) {
+    Serial.printf("[mqtt] Connexion refusée (état %d)\n", mqtt.state());
+    return false;
+  }
+  String topic = String("coldchain/") + DEVICE_ID + "/measurements";
+  bool sent = mqtt.publish(topic.c_str(), payload.c_str());
+  mqtt.disconnect();
+  return sent;
+}
+
+bool sendMeasurement(const String& payload) {
+  for (int attempt = 0; attempt <= SEND_RETRIES; attempt++) {
+    if (attempt > 0) {
+      Serial.printf("[mqtt] Nouvel essai %d/%d\n", attempt, SEND_RETRIES);
+      delay(RETRY_DELAY_MS);
+    }
+    if (!ensureWifi()) continue;
+
+    ledOn();
+    bool sent = publishOnce(payload);
+    ledOff();
+    if (sent) {
+      Serial.println("[mqtt] Message publié");
+      return true;
+    }
+  }
+  return false;
+}
+
+#else
 // ---- HTTP -----------------------------------------------------------------
 
 // Returns the HTTP status, or a negative HTTPClient error code.
@@ -184,6 +253,8 @@ bool sendMeasurement(const String& payload) {
   return false;
 }
 
+#endif  // USE_MQTT
+
 // ---- Main -----------------------------------------------------------------
 
 void measureAndSend() {
@@ -195,7 +266,8 @@ void measureAndSend() {
   }
 
   String payload = buildPayload(reading);
-  Serial.printf("[http] POST %s %s\n", SERVER_URL, payload.c_str());
+  // The payload is not printed: with MQTT it contains the node key.
+  Serial.println("[envoi] Envoi de la mesure");
   if (sendMeasurement(payload)) {
     blink(1, 80);
   } else {
@@ -217,7 +289,11 @@ void setup() {
   WiFi.persistent(false);  // don't wear the flash rewriting credentials
   WiFi.setAutoReconnect(true);
   ensureWifi();
+#if USE_MQTT
+  if (MQTT_PORT == 8883) syncClock();
+#else
   if (isHttps()) syncClock();
+#endif
 
   delay(2000);  // DHT warm-up before the first reading
 }

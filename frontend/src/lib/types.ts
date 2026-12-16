@@ -3,7 +3,7 @@ export type FridgeStatus = 'normal' | 'alert' | 'offline'
 export type IncidentType = 'temperature' | 'humidity' | 'offline' | 'sensor'
 export type IncidentStatus = 'open' | 'acknowledged' | 'ended' | 'closed'
 export type DeviceStatus = 'unknown' | 'online' | 'offline'
-export type Channel = 'ntfy' | 'email' | 'sms' | 'call'
+export type Channel = 'ntfy' | 'email' | 'sms' | 'call' | 'telegram'
 
 export interface Page<T> {
   count: number
@@ -19,11 +19,13 @@ export interface Profile {
   last_name: string
   phone: string
   ntfy_topic: string
+  telegram_username: string
+  telegram_linked: boolean
   role: Role
   is_admin: boolean
 }
 
-export interface User extends Omit<Profile, 'is_admin'> {
+export interface User extends Omit<Profile, 'is_admin' | 'telegram_linked'> {
   is_active: boolean
   last_login: string | null
   date_joined: string

@@ -1,16 +1,19 @@
 import csv
+import hmac
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from accounts.permissions import IsAdminRole
@@ -21,6 +24,7 @@ from common.dates import date_range_from_params, filter_date_range
 
 from .authentication import DeviceKeyAuthentication
 from .models import Device, EscalationChain, Measurement
+from .mqtt import MqttRejected, ingest_mqtt_message
 from .serializers import (
     DeviceSerializer,
     EscalationChainSerializer,
@@ -182,6 +186,27 @@ class MeasurementView(generics.ListCreateAPIView):
             {"id": measurement.id, "received_at": measurement.received_at},
             status=status.HTTP_201_CREATED,
         )
+
+
+class MqttIngestView(APIView):
+    """Readings published over MQTT, forwarded by the broker's HTTP rule (header
+    `X-Mqtt-Token`). The body is the node's message, which carries its own key."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        expected = settings.COLDCHAIN["MQTT_WEBHOOK_TOKEN"]
+        if not expected:
+            raise Http404
+        given = request.META.get("HTTP_X_MQTT_TOKEN", "")
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            return Response({"detail": "Jeton invalide."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            measurement = ingest_mqtt_message(request.data)
+        except MqttRejected as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"id": measurement.id}, status=status.HTTP_201_CREATED)
 
 
 class DeviceViewSet(AuditedModelViewSetMixin, viewsets.ModelViewSet):

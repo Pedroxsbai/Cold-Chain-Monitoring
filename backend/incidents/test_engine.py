@@ -359,9 +359,9 @@ def ack_link(open_incident):
     notification = Notification.objects.get()
     from incidents.ack import make_token
 
-    with freeze_time(at(1)):  # the token is timestamped
-        token = make_token(notification)
-    return notification, f"/api/ack/{token}/"
+    # The token is timestamped and expires: stay at that time for the whole test.
+    with freeze_time(at(1)):
+        yield notification, f"/api/ack/{make_token(notification)}/"
 
 
 def test_opening_the_link_is_recorded_but_does_not_ack(api, ack_link):

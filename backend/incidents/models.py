@@ -128,6 +128,7 @@ class Notification(models.Model):
         EMAIL = "email", "E-mail"
         SMS = "sms", "SMS"
         CALL = "call", "Appel vocal"
+        TELEGRAM = "telegram", "Telegram"
 
     class Kind(models.TextChoices):
         ALERT = "alert", "Alerte"

@@ -11,6 +11,7 @@ import requests
 from django.conf import settings
 from django.core.mail import send_mail
 
+from . import telegram
 from .models import Notification
 
 
@@ -79,7 +80,53 @@ class EmailNotifier(Notifier):
         send_mail(f"[Cold Chain] {message.title}", body, None, [notification.user.email])
 
 
-NOTIFIERS = {notifier.channel: notifier for notifier in (NtfyNotifier(), EmailNotifier())}
+class TelegramNotifier(Notifier):
+    """Message from the project's bot, with a « Je prends en charge » button."""
+
+    channel = Notification.Channel.TELEGRAM
+
+    def send(self, notification, message):
+        payload = {
+            "chat_id": notification.user.telegram_chat_id,
+            "text": f"{message.title}\n\n{message.body}",
+        }
+        if message.ack_api_url:
+            buttons = [[{"text": "Je prends en charge", "callback_data": f"ack:{notification.pk}"}]]
+            # Telegram refuses buttons pointing to localhost / plain HTTP.
+            if message.ack_page_url.startswith("https://"):
+                buttons.append([{"text": "Ouvrir", "url": message.ack_page_url}])
+            payload["reply_markup"] = {"inline_keyboard": buttons}
+        telegram.api_call("sendMessage", payload)
+
+
+class TelegramCallNotifier(Notifier):
+    """Telegram voice call reading the alert aloud, through the CallMeBot service
+    (the Bot API cannot place calls). A call cannot acknowledge an incident."""
+
+    channel = Notification.Channel.CALL
+    url = "https://api.callmebot.com/start.php"
+    timeout = 20
+    max_length = 256
+
+    def send(self, notification, message):
+        response = requests.get(
+            self.url,
+            params={
+                "user": f"@{notification.user.telegram_username.lstrip('@')}",
+                "text": f"Alerte Cold Chain. {message.title}. {message.body}"[: self.max_length],
+                "lang": settings.COLDCHAIN["CALL_LANGUAGE"],
+                "rpt": 2,
+                "cc": "missed",
+            },
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+
+
+NOTIFIERS = {
+    notifier.channel: notifier
+    for notifier in (NtfyNotifier(), EmailNotifier(), TelegramNotifier(), TelegramCallNotifier())
+}
 
 
 def channels_for(user):
@@ -87,6 +134,10 @@ def channels_for(user):
     reachable = {
         Notification.Channel.NTFY: bool(user.ntfy_topic),
         Notification.Channel.EMAIL: bool(user.email),
+        Notification.Channel.TELEGRAM: bool(
+            user.telegram_chat_id and settings.COLDCHAIN["TELEGRAM_BOT_TOKEN"]
+        ),
+        Notification.Channel.CALL: bool(user.telegram_username),
     }
     return [
         channel

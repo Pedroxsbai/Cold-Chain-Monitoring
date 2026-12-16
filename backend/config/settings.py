@@ -203,9 +203,26 @@ COLDCHAIN = {
     # Period of the alert engine (run_alert_engine).
     "TICK_SECONDS": int(os.environ.get("TICK_SECONDS", "30")),
     # Enabled channels, in sending order.
-    "NOTIFY_CHANNELS": env_list("NOTIFY_CHANNELS", "ntfy,email"),
+    "NOTIFY_CHANNELS": env_list("NOTIFY_CHANNELS", "ntfy,email,telegram,call"),
     "NTFY_SERVER": os.environ.get("NTFY_SERVER", "https://ntfy.sh"),
     "NTFY_TOKEN": os.environ.get("NTFY_TOKEN", ""),
+    # Telegram bot (created with @BotFather). Empty token: channel disabled.
+    "TELEGRAM_BOT_TOKEN": os.environ.get("TELEGRAM_BOT_TOKEN", ""),
+    "TELEGRAM_BOT_USERNAME": os.environ.get("TELEGRAM_BOT_USERNAME", ""),
+    # Sent back by Telegram with each webhook request. Empty: webhook disabled.
+    "TELEGRAM_WEBHOOK_SECRET": os.environ.get("TELEGRAM_WEBHOOK_SECRET", ""),
+    # Voice calls (CallMeBot).
+    "CALL_LANGUAGE": os.environ.get("CALL_LANGUAGE", "fr-FR-Standard-A"),
+    "CALL_N2_AFTER_HOURS": float(os.environ.get("CALL_N2_AFTER_HOURS", "4")),
+    # MQTT. The webhook token protects /api/mqtt/ingest/ (empty: disabled); the other
+    # settings are only used by `manage.py mqtt_subscriber`.
+    "MQTT_WEBHOOK_TOKEN": os.environ.get("MQTT_WEBHOOK_TOKEN", ""),
+    "MQTT_HOST": os.environ.get("MQTT_HOST", "localhost"),
+    "MQTT_PORT": int(os.environ.get("MQTT_PORT", "1883")),
+    "MQTT_USERNAME": os.environ.get("MQTT_USERNAME", ""),
+    "MQTT_PASSWORD": os.environ.get("MQTT_PASSWORD", ""),
+    "MQTT_TLS": env_bool("MQTT_TLS", False),
+    "MQTT_TOPIC": os.environ.get("MQTT_TOPIC", "coldchain/+/measurements"),
     # Acknowledgement links sent in notifications.
     "ACK_LINK_MAX_AGE_HOURS": float(os.environ.get("ACK_LINK_MAX_AGE_HOURS", "24")),
     # Frontend URL (pages opened by users) and API URL (ntfy action buttons).
