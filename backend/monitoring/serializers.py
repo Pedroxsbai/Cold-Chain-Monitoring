@@ -1,9 +1,12 @@
+from datetime import timedelta
+
+from django.conf import settings
 from rest_framework import serializers
 
 from incidents.models import Incident
 
 from .models import Device, EscalationChain, Fridge, Measurement
-from .services import THRESHOLD_FIELDS, fridge_status
+from .services import THRESHOLD_FIELDS, fridge_status, status_since
 
 
 class ThresholdValidationMixin:
@@ -59,6 +62,8 @@ class FridgeSerializer(ThresholdValidationMixin, serializers.ModelSerializer):
     last_measurement = serializers.SerializerMethodField()
     open_incident = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
+    status_since = serializers.SerializerMethodField()
+    next_measurement_at = serializers.SerializerMethodField()
 
     class Meta:
         model = Fridge
@@ -73,6 +78,8 @@ class FridgeSerializer(ThresholdValidationMixin, serializers.ModelSerializer):
             "last_measurement",
             "open_incident",
             "status",
+            "status_since",
+            "next_measurement_at",
         ]
 
     # Dashboard data comes from `with_dashboard_data` annotations when available,
@@ -132,6 +139,20 @@ class FridgeSerializer(ThresholdValidationMixin, serializers.ModelSerializer):
             unfinished_incident=self._unfinished_incident(obj),
             device=getattr(obj, "device", None),
         )
+
+
+    def get_status_since(self, obj):
+        since = status_since(
+            obj, status=self.get_status(obj), unfinished_incident=self._unfinished_incident(obj)
+        )
+        return serializers.DateTimeField().to_representation(since) if since else None
+
+    def get_next_measurement_at(self, obj):
+        last = self._last_measurement(obj)
+        if last is None:
+            return None
+        interval = timedelta(minutes=settings.COLDCHAIN["MEASUREMENT_INTERVAL_MINUTES"])
+        return serializers.DateTimeField().to_representation(last["received_at"] + interval)
 
 
 class ThresholdSerializer(ThresholdValidationMixin, serializers.ModelSerializer):

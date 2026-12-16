@@ -78,3 +78,9 @@ export const EVENT_TYPES: [string, string][] = [
   ['user_login_failed', 'Échec de connexion'],
   ['password_reset', 'Mot de passe'],
 ]
+
+export const FRIDGE_STATE: Record<FridgeStatus, string> = {
+  normal: 'Normal',
+  alert: 'En alerte',
+  offline: 'Hors ligne',
+}

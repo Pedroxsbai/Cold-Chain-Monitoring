@@ -2,11 +2,13 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from freezegun import freeze_time
 
 from audit.models import EventLog
 from incidents.models import Incident
 from monitoring.models import Device, Fridge, Measurement
+from monitoring.services import record_measurement
 
 URL = "/api/measurements/"
 
@@ -288,3 +290,13 @@ def test_escalation_chain_management(api, admin_user, fridge, outsider):
         "/api/escalation/", {"fridge": fridge.pk, "level": 3, "user": outsider.pk}, format="json"
     )
     assert duplicate.status_code == 400
+
+
+def test_fridge_card_time_details(api, n1, device_and_key):
+    device, _ = device_and_key
+    measurement = record_measurement(device, temperature=5, humidity=50, sensor_ok=True)
+    data = api(n1).get(f"/api/fridges/{device.fridge.pk}/").data
+    assert parse_datetime(data["status_since"]) == measurement.received_at
+    assert parse_datetime(data["next_measurement_at"]) - measurement.received_at == timedelta(
+        minutes=20
+    )

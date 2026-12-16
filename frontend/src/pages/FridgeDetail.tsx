@@ -7,7 +7,6 @@ import { PeriodPicker, periodQuery } from '../components/PeriodPicker'
 import type { Period } from '../components/PeriodPicker'
 import { useToast } from '../components/toast'
 import {
-  DeviceStatusBadge,
   Empty,
   ErrorBox,
   FridgeStatusBadge,
@@ -17,15 +16,16 @@ import {
 } from '../components/ui'
 import { buildUrl, describeError, download } from '../lib/api'
 import {
+  approxDuration,
   formatDateTime,
   formatDuration,
   formatHumidity,
   formatNumber,
   formatShortDateTime,
   formatTemp,
-  relativeTime,
+  minutesSince,
 } from '../lib/format'
-import { INCIDENT_TYPE } from '../lib/labels'
+import { FRIDGE_STATE, INCIDENT_TYPE } from '../lib/labels'
 import type { Fridge, Incident, Page, Series } from '../lib/types'
 
 const SeriesCharts = lazy(() => import('../components/SeriesCharts'))
@@ -68,6 +68,10 @@ export function FridgeDetailPage() {
   const stats = seriesStats(series, fridge)
   const incident = fridge.open_incident
   const last = fridge.last_measurement
+  const wait =
+    fridge.status !== 'offline' && fridge.next_measurement_at
+      ? -minutesSince(fridge.next_measurement_at)
+      : null
 
   async function exportCsv() {
     try {
@@ -101,7 +105,14 @@ export function FridgeDetailPage() {
             ) : null}
           </p>
         </div>
-        <FridgeStatusBadge status={fridge.status} />
+        <div style={{ textAlign: 'right' }}>
+          <FridgeStatusBadge status={fridge.status} />
+          {fridge.status_since ? (
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+              {FRIDGE_STATE[fridge.status]} depuis {approxDuration(minutesSince(fridge.status_since))}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       <div className="tiles">
@@ -114,21 +125,15 @@ export function FridgeDetailPage() {
           <span className="value">{formatHumidity(last?.humidity)}</span>
         </div>
         <div className="tile">
-          <span className="eyebrow">Dernière mesure</span>
+          <span className="eyebrow">Actualisé</span>
           <span className="value" style={{ fontSize: 17 }}>
-            {last ? relativeTime(last.received_at) : 'jamais'}
+            {last ? `il y a ${approxDuration(minutesSince(last.received_at))}` : 'jamais'}
           </span>
         </div>
         <div className="tile">
-          <span className="eyebrow">Nœud</span>
-          <span className="value" style={{ fontSize: 15 }}>
-            {fridge.device ? (
-              <span className="row">
-                {fridge.device.device_id} <DeviceStatusBadge status={fridge.device.status} />
-              </span>
-            ) : (
-              'aucun'
-            )}
+          <span className="eyebrow">Prochaine mesure</span>
+          <span className="value" style={{ fontSize: 17 }}>
+            {wait === null ? '—' : wait > 0 ? `dans ${approxDuration(wait)}` : 'attendue'}
           </span>
         </div>
       </div>
@@ -148,6 +153,13 @@ export function FridgeDetailPage() {
             </div>
           </div>
           <ExcursionMeter minutes={incident.excursion_minutes} limitHours={fridge.max_excursion_hours} big />
+          {incident.excursion_minutes > 0 ? (
+            <p style={{ margin: '10px 0 0', fontWeight: 600 }}>
+              {incident.remaining_minutes > 0
+                ? `Il reste ${approxDuration(incident.remaining_minutes)} avant la perte des réactifs`
+                : 'Seuil dépassé : réactifs compromis'}
+            </p>
+          ) : null}
           <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>
             Depuis le {formatDateTime(incident.started_at)}
             {incident.reagents_compromised ? ' · réactifs compromis' : ''}

@@ -33,9 +33,13 @@ def fridges_for(user):
 def with_dashboard_data(queryset):
     """Annotate fridges with their latest measurement and unfinished incident."""
     latest = Measurement.objects.filter(fridge=OuterRef("pk")).order_by("-received_at")
+    ended = Incident.objects.filter(fridge=OuterRef("pk"), ended_at__isnull=False)
+    first = Measurement.objects.filter(fridge=OuterRef("pk")).order_by("received_at")
     return (
         queryset.select_related("device")
         .annotate(
+            last_incident_end=Subquery(ended.order_by("-ended_at").values("ended_at")[:1]),
+            first_measurement_at=Subquery(first.values("received_at")[:1]),
             last_temperature=Subquery(latest.values("temperature")[:1]),
             last_humidity=Subquery(latest.values("humidity")[:1]),
             last_sensor_ok=Subquery(latest.values("sensor_ok")[:1]),
@@ -63,6 +67,23 @@ def fridge_status(*, last_measurement_at, unfinished_incident, device, now=None)
     if last_measurement_at is None or now - last_measurement_at > offline_after:
         return FridgeStatus.OFFLINE
     return FridgeStatus.NORMAL
+
+
+def status_since(fridge, *, status, unfinished_incident):
+    """When the fridge entered its current status, or None if unknown."""
+    if unfinished_incident is not None:
+        return unfinished_incident.started_at
+    if status == FridgeStatus.OFFLINE:
+        device = getattr(fridge, "device", None)
+        return device.last_seen if device else None
+    # Normal: since the last incident ended, else since the first reading.
+    if hasattr(fridge, "first_measurement_at"):
+        return fridge.last_incident_end or fridge.first_measurement_at
+    ended = fridge.incidents.filter(ended_at__isnull=False).order_by("-ended_at").first()
+    if ended:
+        return ended.ended_at
+    first = fridge.measurements.order_by("received_at").first()
+    return first.received_at if first else None
 
 
 def threshold_snapshot(fridge):

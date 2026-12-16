@@ -72,6 +72,8 @@ export interface Fridge extends Thresholds {
   } | null
   open_incident: IncidentSummary | null
   status: FridgeStatus
+  status_since: string | null
+  next_measurement_at: string | null
 }
 
 export interface Measurement {

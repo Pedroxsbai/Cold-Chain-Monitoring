@@ -4,11 +4,35 @@ import useSWR from 'swr'
 import { ExcursionMeter, RangeGauge } from '../components/gauges'
 import { Empty, ErrorBox, FRIDGE_TONE, FridgeStatusBadge, Spinner } from '../components/ui'
 import { describeError } from '../lib/api'
-import { formatHumidity, formatNumber, formatTime, relativeTime } from '../lib/format'
-import { INCIDENT_TYPE } from '../lib/labels'
+import { approxDuration, formatHumidity, formatNumber, minutesSince } from '../lib/format'
+import { FRIDGE_STATE, INCIDENT_TYPE } from '../lib/labels'
 import type { Fridge, FridgeStatus, Page } from '../lib/types'
 
 const ORDER: Record<FridgeStatus, number> = { alert: 0, offline: 1, normal: 2 }
+
+function timeDetails(fridge: Fridge) {
+  const last = fridge.last_measurement
+  if (!last) return ['Aucune mesure reçue']
+  const lines: string[] = []
+  if (fridge.status_since) {
+    const since = approxDuration(minutesSince(fridge.status_since))
+    lines.push(`${FRIDGE_STATE[fridge.status]} depuis ${since}`)
+  }
+  const incident = fridge.open_incident
+  if (incident && incident.excursion_minutes > 0) {
+    lines.push(
+      incident.remaining_minutes > 0
+        ? `Il reste ${approxDuration(incident.remaining_minutes)} avant la perte des réactifs`
+        : 'Seuil dépassé : réactifs compromis',
+    )
+  }
+  if (fridge.status !== 'offline' && fridge.next_measurement_at) {
+    const wait = -minutesSince(fridge.next_measurement_at)
+    lines.push(wait > 0 ? `Prochaine mesure dans ${approxDuration(wait)}` : 'Mesure attendue')
+  }
+  lines.push(`Actualisé il y a ${approxDuration(minutesSince(last.received_at))}`)
+  return lines
+}
 
 function FridgeCard({ fridge, index }: { fridge: Fridge; index: number }) {
   const tone = FRIDGE_TONE[fridge.status]
@@ -61,17 +85,13 @@ function FridgeCard({ fridge, index }: { fridge: Fridge; index: number }) {
         </div>
       ) : null}
 
-      <footer className="card-foot">
-        <span>
-          {last ? (
-            <>
-              Mesure {relativeTime(last.received_at)} · {formatTime(last.received_at)}
-            </>
-          ) : (
-            'Aucune mesure reçue'
-          )}
-        </span>
-        <span className="mono">{fridge.device?.device_id ?? 'sans nœud'}</span>
+      <footer
+        className="card-foot"
+        style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}
+      >
+        {timeDetails(fridge).map((line) => (
+          <span key={line}>{line}</span>
+        ))}
       </footer>
     </Link>
   )

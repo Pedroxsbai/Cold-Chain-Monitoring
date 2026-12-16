@@ -63,6 +63,21 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()) {
   return relative.format(Math.round(seconds / 86400), 'day')
 }
 
+/** Rounded duration for the dashboard: 7 → "environ 7 min", 200 → "environ 3 h". */
+export function approxDuration(minutes: number) {
+  if (minutes < 1) return 'moins d’une minute'
+  if (minutes < 10) return `environ ${Math.round(minutes)} min`
+  if (minutes < 58) return `environ ${Math.round(minutes / 5) * 5} min`
+  if (minutes < 1440) return `environ ${Math.round(minutes / 60)} h`
+  const days = Math.round(minutes / 1440)
+  return `environ ${days} jour${days > 1 ? 's' : ''}`
+}
+
+/** Minutes from `iso` to `now` (negative for a future date). */
+export function minutesSince(iso: string, now = Date.now()) {
+  return (now - new Date(iso).getTime()) / 60_000
+}
+
 /** YYYY-MM-DD in local time, for <input type="date">. */
 export function toDateInput(date: Date) {
   const pad = (n: number) => String(n).padStart(2, '0')
